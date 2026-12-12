@@ -29,7 +29,7 @@ Use this reference when the user wants an OpenClaw-style onboarding that starts 
 
 ## QR Display Guidance
 - Print the QR in the terminal using a QR library.
-- Also keep a raw QR string in logs for fallback.
+- Keep the raw value and terminal output out of logs. Request a fresh QR if the previous one expired.
 
 ## Minimal Pseudocode
 ```ts

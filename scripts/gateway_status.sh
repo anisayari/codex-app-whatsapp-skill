@@ -1,39 +1,11 @@
 #!/usr/bin/env bash
+set +x
 set -euo pipefail
 
-usage() {
-  echo "Usage: $0 --url <http://host:port> [--token <admin-token>]" >&2
-  exit 1
-}
-
-URL=""
-TOKEN=""
-
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    --url)
-      URL="${2:-}"
-      shift 2
-      ;;
-    --token)
-      TOKEN="${2:-}"
-      shift 2
-      ;;
-    *)
-      usage
-      ;;
-  esac
-done
-
-[[ -n "$URL" ]] || usage
-
-AUTH_ARGS=()
-if [[ -n "$TOKEN" ]]; then
-  AUTH_ARGS+=( -H "Authorization: Bearer $TOKEN" )
-fi
-
+source "$(dirname "${BASH_SOURCE[0]}")/gateway_http.sh"
+gateway_options "$@"
 if command -v python3 >/dev/null 2>&1; then
-  curl -fsS "${AUTH_ARGS[@]}" "$URL/status" | python3 -m json.tool
+  gateway_request status | python3 -m json.tool
 else
-  curl -fsS "${AUTH_ARGS[@]}" "$URL/status"
+  gateway_request status
 fi

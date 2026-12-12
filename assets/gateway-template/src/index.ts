@@ -2,6 +2,7 @@ import { loadConfig } from "./config";
 import { createReplier } from "./replier";
 import { startCli } from "./cli";
 import { startHttpServer } from "./http-server";
+import { OnboardingDisplay, OWNER_SETUP_REQUIRED } from "./onboarding";
 import { OwnerStore } from "./owner-store";
 import { StatusStore } from "./status-store";
 import { WhatsAppGateway } from "./whatsapp-gateway";
@@ -20,15 +21,19 @@ async function main(): Promise<void> {
   status.setOwners(owners.getOwnerJids());
 
   const replier = createReplier(config);
-  const gateway = new WhatsAppGateway(config, status, owners, replier);
+  const display = new OnboardingDisplay(config.enableCli, process.stdin, process.stdout);
+  const gateway = new WhatsAppGateway(config, status, owners, replier, display);
 
   startHttpServer({ config, status, gateway, startedAt });
 
-  if (config.enableCli) {
+  if (display.interactive) {
     startCli({ rootDir: process.cwd(), gateway, status });
+  } else if (!owners.isPaired()) {
+    status.setError(OWNER_SETUP_REQUIRED);
+    console.warn(OWNER_SETUP_REQUIRED);
   } else {
     // eslint-disable-next-line no-console
-    console.log("CLI disabled (ENABLE_CLI=false). Use HTTP /init to start.");
+    console.log("No interactive CLI. Use HTTP /init to start.");
   }
 }
 

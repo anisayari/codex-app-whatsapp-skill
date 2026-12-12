@@ -216,17 +216,11 @@ export function startCli(params: {
         console.log("✅ Starting WhatsApp...\n");
         await params.gateway.start();
         // eslint-disable-next-line no-console
-        console.log("If a QR is required, it will be displayed above.\n");
-
-        const snapshot = params.status.getSnapshot();
-        if (!snapshot.paired) {
-          // eslint-disable-next-line no-console
-          console.log("🔐 Pair your phone (one-time):");
-          // eslint-disable-next-line no-console
-          console.log(`Send this message to the gateway number: PAIR ${params.gateway.getPairingCode()}`);
-          // eslint-disable-next-line no-console
-          console.log("Once paired, you can chat normally. Try /status.\n");
-        }
+        console.log("Watch this private terminal for QR and owner pairing instructions.");
+      } catch {
+        const message = "Setup failed. Check connectivity and local auth directory permissions, then retry /init.";
+        params.status.setError(message);
+        console.error(message);
       } finally {
         busy = false;
       }

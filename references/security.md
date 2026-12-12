@@ -38,7 +38,9 @@ If you set `CODEX_SANDBOX=workspace-write` (or worse):
 - A pairing code is accepted only from a personal chat. Groups require
   an explicit group entry in `OWNER_JIDS` together with `ALLOW_GROUPS=true`.
 - When no owner is configured in the environment, a missing `owner.json`
-  starts onboarding. An unreadable or damaged file stops startup. Restore
+  permits first pairing only in a private interactive CLI. On a headless host,
+  preconfigure the owner or complete first setup privately and reuse the
+  resulting auth directory. An unreadable or damaged file stops startup. Restore
   it from a trusted backup and check directory permissions before retrying.
 - The auth directory must support hard links. A complete owner record is
   published before the account is authorized, without replacing an owner
@@ -47,3 +49,8 @@ If you set `CODEX_SANDBOX=workspace-write` (or worse):
   is discarded when the connection opens or closes.
 - `scripts/init_gateway.sh` copies the template sources and examples only.
   Keep credentials and session state outside those source directories.
+  When adding a source file, update the generator list and the Docker build
+  allowlist in `assets/gateway-template/.dockerignore` together.
+- Prefer `GATEWAY_ADMIN_TOKEN` over the legacy `--token` option. Use HTTPS
+  for remote helpers. Avoid collecting terminal output or process environments
+  in diagnostics.

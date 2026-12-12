@@ -1,0 +1,21 @@
+# Only send the files required by the Dockerfile to the builder.
+**
+!.env.example
+!package.json
+!package-lock.json
+!tsconfig.json
+!src
+src/**
+!src/cli.ts
+!src/codex-replier.ts
+!src/config.ts
+!src/http-server.ts
+!src/index.ts
+!src/onboarding.ts
+!src/owner-store.ts
+!src/qr.ts
+!src/qrcode-terminal.d.ts
+!src/replier.ts
+!src/status-store.ts
+!src/types.ts
+!src/whatsapp-gateway.ts

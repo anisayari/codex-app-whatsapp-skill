@@ -36,7 +36,8 @@ print("[OK] Frontmatter looks valid.")
 PY
 fi
 
-echo "[2/3] Generate gateway template"
+echo "[2/3] Test helpers and generate gateway template"
+"$ROOT_DIR/scripts/test_helpers.sh"
 TMP_DIR="$(mktemp -d 2>/dev/null || mktemp -d -t whatsapp-bridge-test)"
 cleanup() {
   rm -rf "$TMP_DIR" || true

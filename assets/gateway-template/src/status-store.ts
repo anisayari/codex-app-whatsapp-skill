@@ -4,17 +4,6 @@ function toIso(date: Date): string {
   return date.toISOString();
 }
 
-function stringifyError(err: unknown): string {
-  if (err instanceof Error) {
-    return err.message;
-  }
-  try {
-    return JSON.stringify(err);
-  } catch {
-    return String(err);
-  }
-}
-
 export class StatusStore {
   private snapshot: StatusSnapshot;
 
@@ -75,6 +64,7 @@ export class StatusStore {
     this.snapshot = {
       ...this.snapshot,
       lastConnectAt: toIso(new Date()),
+      lastError: null,
     };
   }
 
@@ -92,10 +82,10 @@ export class StatusStore {
     };
   }
 
-  setError(err: unknown): void {
+  setError(message: string): void {
     this.snapshot = {
       ...this.snapshot,
-      lastError: stringifyError(err),
+      lastError: message,
     };
   }
 

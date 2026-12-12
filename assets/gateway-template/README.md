@@ -22,22 +22,28 @@ npm ci
 npm run dev
 ```
 
-Then in the CLI:
+Run the first setup in a private interactive terminal with `ENABLE_CLI=true`. Keep both input and output attached to the terminal. Do not pipe the session to a file, screen recorder or log collector.
 
-1. Run `/init`
-2. Type `yes`
-3. Scan the QR
-4. Pair your phone (one-time): send `PAIR <code>` to the gateway number
-5. Run `/status`
+1. Run `/init` and read the notice. Type `yes` to consent.
+2. Scan the QR when prompted. Wait for the connection to open.
+3. If an owner is needed, send the displayed `PAIR <code>` from your phone in a direct chat.
+4. Check `/status` for the paired state, then use `/exit` before restarting elsewhere.
 
-## Quick Start (Docker)
+## Running without an interactive terminal
+
+Use the same private auth directory after first setup. The mounted directory must preserve both the owner record and the session. Alternatively, configure `OWNER_NUMBERS` or `OWNER_JIDS` before starting. Keep these settings private.
+
+Without an owner, a headless gateway reports the setup requirement and rejects `POST /init` with HTTP 409 before opening any WhatsApp connection. The CLI stays disabled when input or output is redirected. A configured owner can still use the existing admin API. The service never prints QR or pairing data to its automated logs. Treat admin API responses as private.
+
+### Docker
+
+The included Compose service mounts `./auth_state`. For unattended operation, provision the owner as described above, set `ENABLE_CLI=false` and configure `GATEWAY_ADMIN_TOKEN`. Review the host port mapping before exposing HTTP. The default `HOST=127.0.0.1` listens only inside the container.
 
 ```bash
-cp .env.example .env
 docker compose up --build
 ```
 
-Auth state is persisted in `./auth_state` (volume mounted).
+Starting the container does not start a messaging session. Each startup still requires explicit `/init` consent through the admin interface.
 
 ## HTTP API
 
@@ -62,7 +68,7 @@ Endpoints:
 - For security, the gateway ignores all WhatsApp messages until it is paired (or `OWNER_*` env vars are set).
 - If you bind `HOST` to a non-local address, you must set `GATEWAY_ADMIN_TOKEN`.
 
-## Offline owner tests
+## Offline owner and terminal tests
 
 After installing dependencies, run `npm run build && npm test`. The tests
 use temporary directories and do not open a WhatsApp connection. Pairing is

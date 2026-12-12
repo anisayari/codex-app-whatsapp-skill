@@ -33,11 +33,13 @@ On the server:
 - Set `GATEWAY_ADMIN_TOKEN` (recommended)
 - Set `REPLY_MODE=codex` (recommended for “talk to my Codex”)
 - Ensure the Codex CLI is installed and logged in (`codex login`)
-- `npm install`
+- `npm ci`
 - `npm run dev`
 - In the CLI, run `/init` → accept risk → scan QR
 - Pair your phone (one-time): send `PAIR <code>` to the gateway number
 - Run `/status` (or send `/status` on WhatsApp)
+
+For a headless process, complete first setup in a private terminal and reuse the private auth directory. Alternatively, configure `OWNER_NUMBERS` or `OWNER_JIDS` in advance. Without an owner the headless service rejects initialization before connecting.
 
 ## 5) Verify /status From Outside (optional)
 
@@ -45,11 +47,11 @@ If HTTP is exposed:
 
 - `GET /health`
 - `GET /status` with `Authorization: Bearer <token>`
-- Or use the helper scripts:
+- Or set `GATEWAY_ADMIN_TOKEN` in a private shell and use the helpers over HTTPS.
 
 ```bash
-scripts/gateway_init.sh --url http://server:8080 --token <token>
-scripts/gateway_status.sh --url http://server:8080 --token <token>
+scripts/gateway_init.sh --url https://gateway.example.org
+scripts/gateway_status.sh --url https://gateway.example.org
 ```
 
 ## 6) Common Failure Modes

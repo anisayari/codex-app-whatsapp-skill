@@ -8,7 +8,8 @@ import pino from "pino";
 
 import type { Config } from "./config";
 import type { InboundMessage } from "./types";
-import { qrToAscii, printQrToTerminal } from "./qr";
+import { qrToAscii } from "./qr";
+import { OnboardingDisplay } from "./onboarding";
 import { OwnerStore } from "./owner-store";
 import { StatusStore } from "./status-store";
 
@@ -61,7 +62,8 @@ export class WhatsAppGateway {
     private readonly config: Config,
     private readonly status: StatusStore,
     private readonly owners: OwnerStore,
-    private readonly replier: (msg: InboundMessage) => Promise<string>
+    private readonly replier: (msg: InboundMessage) => Promise<string>,
+    private readonly display: OnboardingDisplay
   ) {
     this.logger = pino({ level: config.logLevel });
   }
@@ -72,10 +74,6 @@ export class WhatsAppGateway {
 
   getJid(): string | null {
     return this.status.getSnapshot().jid;
-  }
-
-  getPairingCode(): string {
-    return this.owners.getPairingCode();
   }
 
   async start(): Promise<void> {
@@ -97,13 +95,15 @@ export class WhatsAppGateway {
   }
 
   private async connect(): Promise<void> {
+    this.display.requireOwnerIfHeadless(this.owners.isPaired());
     this.status.setState("starting");
 
     const { state, saveCreds } = await useMultiFileAuthState(this.config.authStateDir);
 
     const socket = makeWASocket({
       auth: state,
-      logger: this.logger,
+      // Third-party debug logs can contain session details and message bodies.
+      logger: pino({ level: "silent" }),
       markOnlineOnConnect: false,
       syncFullHistory: false,
       printQRInTerminal: false,
@@ -124,7 +124,7 @@ export class WhatsAppGateway {
         this.qr = { raw: update.qr, ascii, at: toIso(new Date()) };
 
         this.logger.info("QR received. Scan to authenticate.");
-        printQrToTerminal(update.qr);
+        this.display.showQr(ascii);
       }
 
       if (update.connection === "open") {
@@ -141,13 +141,11 @@ export class WhatsAppGateway {
           pushName,
         });
 
-        this.logger.info({ jid }, "Connected");
+        this.logger.info("Connected");
 
         this.status.setOwners(this.owners.getOwnerJids());
         if (!this.owners.isPaired()) {
-          this.logger.warn(
-            `Owner not paired yet. Send: PAIR ${this.owners.getPairingCode()} from your phone.`
-          );
+          this.display.showPairingCode(() => this.owners.getPairingCode());
         }
       }
 
@@ -176,9 +174,9 @@ export class WhatsAppGateway {
           this.restarting = true;
           setTimeout(() => {
             this.restarting = false;
-            void this.start().catch((err) => {
-              this.status.setError(err);
-              this.logger.error({ err }, "Reconnect failed");
+            void this.start().catch(() => {
+              this.status.setError("Reconnect failed. Check connectivity and retry /init.");
+              this.logger.error("Reconnect failed");
             });
           }, 2000);
         }
@@ -268,9 +266,9 @@ export class WhatsAppGateway {
           const reply = await this.safeReply(inbound);
           if (!reply) continue;
           await this.sendText(jid, reply);
-        } catch (err) {
-          this.status.setError(err);
-          this.logger.error({ err }, "Failed to process inbound message");
+        } catch {
+          this.status.setError("Failed to process inbound message.");
+          this.logger.error("Failed to process inbound message");
         }
       }
     });

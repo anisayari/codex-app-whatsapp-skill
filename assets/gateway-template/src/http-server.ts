@@ -2,6 +2,7 @@ import express, { type Request, type Response } from "express";
 
 import type { Config } from "./config";
 import type { InboundMessage } from "./types";
+import { OwnerSetupRequired } from "./onboarding";
 import { StatusStore } from "./status-store";
 import { WhatsAppGateway } from "./whatsapp-gateway";
 
@@ -127,8 +128,10 @@ export function startHttpServer(params: {
       await gateway.start();
       res.json({ ok: true });
     } catch (err) {
-      status.setError(err);
-      res.status(500).json({ error: "Failed to start WhatsApp" });
+      const setupRequired = err instanceof OwnerSetupRequired;
+      const message = setupRequired ? err.message : "Failed to start WhatsApp";
+      status.setError(message);
+      res.status(setupRequired ? 409 : 500).json({ error: message });
     }
   });
 
@@ -152,8 +155,8 @@ export function startHttpServer(params: {
     try {
       await gateway.sendText(jid, text);
       res.json({ ok: true });
-    } catch (err) {
-      status.setError(err);
+    } catch {
+      status.setError("Failed to send");
       res.status(500).json({ error: "Failed to send" });
     }
   });

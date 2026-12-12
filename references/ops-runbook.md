@@ -13,7 +13,7 @@ Use this reference for deployment, restarts, and QR recovery.
 - Detect logged-out state and require a new QR scan.
 
 ## QR Recovery
-- When QR is emitted, surface it in logs or a small admin page.
+- Display a fresh QR in a private terminal or on an authenticated admin page. Exclude QR values from logs.
 - Keep an admin-only endpoint that displays the current QR if needed.
 
 ## Health Endpoints

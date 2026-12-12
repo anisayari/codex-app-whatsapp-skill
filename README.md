@@ -59,13 +59,13 @@ The skill includes a ready-to-run gateway template.
 ~/.codex/skills/whatsapp-bridge/scripts/init_gateway.sh --path ~/whatsapp-gateway
 cd ~/whatsapp-gateway
 cp .env.example .env
-npm install
+npm ci
 npm run dev
 ```
 
 For “talk to my Codex”, keep `REPLY_MODE=codex` in `.env` and make sure the Codex CLI is logged in (`codex login`).
 
-Then in the gateway CLI:
+For first setup, use a private terminal with interactive input and output. Avoid redirecting the session to a log file. In the gateway CLI, follow these steps.
 
 1. ▶️ Run `/init`
 2. ⚠️ Accept risk (yes/no)
@@ -73,14 +73,27 @@ Then in the gateway CLI:
 4. 🔐 Pair your phone (one-time): send `PAIR <code>` to the gateway number
 5. 📟 Run `/status` (or send `/status` on WhatsApp)
 
+### Running without a terminal
+
+Complete the initial pairing interactively and preserve the private auth directory. Alternatively, configure `OWNER_NUMBERS` or `OWNER_JIDS` before starting. A headless gateway without a configured owner rejects `/init` with HTTP 409. It will never print pairing or QR values into automated logs.
+
 ## Remote Ops (Optional)
 
-If you expose the gateway HTTP API, you can also onboard/check status remotely:
+Use a private terminal and an HTTPS URL for a remote gateway. The helpers use curl 7.55 or newer. Displaying the terminal QR also requires Python 3 or Node.js. In Bash, read the token without putting it into shell history or passing it in the curl command line.
 
 ```bash
-~/.codex/skills/whatsapp-bridge/scripts/gateway_init.sh --url http://server:8080 --token <admin-token>
-~/.codex/skills/whatsapp-bridge/scripts/gateway_status.sh --url http://server:8080 --token <admin-token>
+(
+  read -rs -p "Gateway admin token: " GATEWAY_ADMIN_TOKEN
+  printf '\n'
+  export GATEWAY_ADMIN_TOKEN
+  ~/.codex/skills/whatsapp-bridge/scripts/gateway_init.sh --url https://gateway.example.org
+  ~/.codex/skills/whatsapp-bridge/scripts/gateway_status.sh --url https://gateway.example.org
+)
 ```
+
+The existing `--token` option still works, but the helper process arguments may be visible to other users. A QR is shown only when standard output is a terminal. A saved session may connect without a QR. Keep status output out of shared logs. Declining the prompt or closing standard input leaves the gateway untouched.
+
+Run `bash scripts/test_helpers.sh` with Python 3 from the repository root for offline generation, recovery and client tests. The HTTP client is simulated and no credentials are needed.
 
 ## Smooth Onboarding Flow (Suggested)
 
