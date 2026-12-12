@@ -43,6 +43,11 @@ function rateLimit(params: { windowMs: number; max: number }) {
   return (req: Request, res: Response, next: () => void) => {
     const now = Date.now();
     const ip = req.ip || "unknown";
+    // All entries have the same lifetime and are inserted in expiry order.
+    for (const [key, entry] of buckets) {
+      if (entry.resetAt > now) break;
+      buckets.delete(key);
+    }
 
     const bucket = buckets.get(ip);
     if (!bucket || bucket.resetAt <= now) {
@@ -53,6 +58,7 @@ function rateLimit(params: { windowMs: number; max: number }) {
 
     bucket.count += 1;
     if (bucket.count > params.max) {
+      res.set("Retry-After", String(Math.ceil((bucket.resetAt - now) / 1000)));
       res.status(429).json({ error: "Rate limit exceeded" });
       return;
     }
@@ -86,13 +92,18 @@ export function startHttpServer(params: {
 
   app.use(rateLimit({ windowMs: 60_000, max: 120 }));
 
+  app.use((_req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
+  });
+  app.use(requireAuth(config));
   app.use(express.json({ limit: "256kb" }));
 
-  app.get("/status", requireAuth(config), (_req, res) => {
+  app.get("/status", (_req, res) => {
     res.json(status.toPublicStatus());
   });
 
-  app.get("/qr", requireAuth(config), (_req, res) => {
+  app.get("/qr", (_req, res) => {
     const qr = gateway.getQr();
     if (!qr) {
       res.status(404).json({ error: "No QR available" });
@@ -101,7 +112,7 @@ export function startHttpServer(params: {
     res.json(qr);
   });
 
-  app.post("/init", requireAuth(config), async (req, res) => {
+  app.post("/init", async (req, res) => {
     const body: unknown = req.body;
     const acceptRisk = isRecord(body) ? readBoolean(body["acceptRisk"]) : null;
 
@@ -121,7 +132,7 @@ export function startHttpServer(params: {
     }
   });
 
-  app.post("/send", requireAuth(config), async (req, res) => {
+  app.post("/send", async (req, res) => {
     const body: unknown = req.body;
     if (!isRecord(body)) {
       res.status(400).json({ error: "Invalid JSON" });
@@ -147,7 +158,7 @@ export function startHttpServer(params: {
     }
   });
 
-  app.post("/webhook-test", requireAuth(config), async (_req, res) => {
+  app.post("/webhook-test", async (_req, res) => {
     const msg: InboundMessage = {
       jid: "0000000000@s.whatsapp.net",
       messageId: "test",

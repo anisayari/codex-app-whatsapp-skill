@@ -53,6 +53,7 @@ export class WhatsAppGateway {
   private readonly logger: pino.Logger;
   private qr: QrSnapshot | null = null;
   private restarting = false;
+  private starting: Promise<void> | null = null;
   private readonly seenMessageKeys = new Map<string, number>();
   private readonly lastReplyAtByJid = new Map<string, number>();
 
@@ -83,6 +84,19 @@ export class WhatsAppGateway {
       return;
     }
 
+    if (this.starting) return this.starting;
+    this.starting = this.connect();
+    try {
+      await this.starting;
+    } catch (error) {
+      this.status.setState("failed");
+      throw error;
+    } finally {
+      this.starting = null;
+    }
+  }
+
+  private async connect(): Promise<void> {
     this.status.setState("starting");
 
     const { state, saveCreds } = await useMultiFileAuthState(this.config.authStateDir);
@@ -100,11 +114,13 @@ export class WhatsAppGateway {
     socket.ev.on("creds.update", saveCreds);
 
     socket.ev.on("connection.update", async (update) => {
+      if (socket !== this.socket) return;
       if (update.qr) {
         this.status.setState("awaiting_qr_scan");
         this.status.markQrSeen();
 
         const ascii = await qrToAscii(update.qr);
+        if (socket !== this.socket || this.status.getSnapshot().state !== "awaiting_qr_scan") return;
         this.qr = { raw: update.qr, ascii, at: toIso(new Date()) };
 
         this.logger.info("QR received. Scan to authenticate.");
@@ -112,6 +128,7 @@ export class WhatsAppGateway {
       }
 
       if (update.connection === "open") {
+        this.qr = null;
         this.status.setState("connected");
         this.status.markConnected();
 
@@ -135,6 +152,7 @@ export class WhatsAppGateway {
       }
 
       if (update.connection === "close") {
+        this.qr = null;
         this.status.setState("disconnected");
         this.status.markDisconnected();
 
@@ -168,7 +186,7 @@ export class WhatsAppGateway {
     });
 
     socket.ev.on("messages.upsert", async (event) => {
-      if (event.type !== "notify") return;
+      if (socket !== this.socket || event.type !== "notify") return;
 
       for (const message of event.messages) {
         if (!message.message) continue;
@@ -194,17 +212,22 @@ export class WhatsAppGateway {
 
         const allowed = this.owners.isAllowed({ jid, allowGroups: this.config.allowGroups });
         if (!allowed) {
-          const pairedNow = await this.owners.tryPair({ jid, text: trimmed });
-          if (pairedNow) {
-            this.status.setOwners(this.owners.getOwnerJids());
-            await this.sendText(
-              jid,
-              [
-                "✅ Paired successfully.",
-                "You can now chat with your Codex from this WhatsApp account.",
-                "Try: /status",
-              ].join("\n")
-            );
+          try {
+            const pairedNow = await this.owners.tryPair({ jid, text: trimmed });
+            if (pairedNow) {
+              this.status.setOwners(this.owners.getOwnerJids());
+              await this.sendText(
+                jid,
+                [
+                  "✅ Paired successfully.",
+                  "You can now chat with your Codex from this WhatsApp account.",
+                  "Try: /status",
+                ].join("\n")
+              );
+            }
+          } catch {
+            this.status.setError("Owner pairing could not be completed. Check the local owner state.");
+            this.logger.error("Owner pairing or confirmation failed");
           }
           continue;
         }
@@ -282,9 +305,9 @@ export class WhatsAppGateway {
       return null;
     }
 
-    const reply = await this.replier(msg);
+    // Reserve the slot before awaiting a potentially slow provider.
     this.lastReplyAtByJid.set(msg.jid, now);
-    return reply;
+    return this.replier(msg);
   };
 
   private markSeen(key: string): boolean {

@@ -9,14 +9,15 @@ if [[ -f "$VALIDATOR" ]]; then
   python3 "$VALIDATOR" "$ROOT_DIR"
 else
   # Lightweight fallback (CI-friendly): verify SKILL.md has frontmatter with name + description.
-  python3 - <<'PY'
+  python3 - "$ROOT_DIR/SKILL.md" <<'PY'
 from pathlib import Path
 import re
-skill_md = Path("SKILL.md")
+import sys
+skill_md = Path(sys.argv[1])
 if not skill_md.exists():
     raise SystemExit("[ERROR] SKILL.md not found")
 content = skill_md.read_text(encoding="utf8")
-match = re.match(r"^---\\n(.*?)\\n---\\n", content, re.DOTALL)
+match = re.match(r"^---\n(.*?)\n---(?:\n|$)", content, re.DOTALL)
 if not match:
     raise SystemExit("[ERROR] Invalid frontmatter (expected --- ... --- at top)")
 front = match.group(1)
@@ -47,7 +48,8 @@ trap cleanup EXIT
 echo "[3/3] Build generated gateway"
 cd "$TMP_DIR"
 cp .env.example .env
-npm install
+npm ci
 npm run build
+npm test
 
 echo "[OK] All checks passed."

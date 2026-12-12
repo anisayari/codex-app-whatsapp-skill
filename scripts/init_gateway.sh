@@ -11,6 +11,7 @@ OUTPUT_DIR=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --path)
+      [[ $# -ge 2 ]] || usage
       OUTPUT_DIR="${2:-}"
       shift 2
       ;;
@@ -30,14 +31,18 @@ if [[ ! -d "$TEMPLATE_DIR" ]]; then
   exit 1
 fi
 
-mkdir -p "$OUTPUT_DIR"
+mkdir -p -- "$OUTPUT_DIR"
 
-if [[ -n "$(ls -A "$OUTPUT_DIR" 2>/dev/null || true)" ]]; then
+if ! contents="$(ls -A -- "$OUTPUT_DIR")" || [[ -n "$contents" ]]; then
   echo "[ERROR] Output directory is not empty: $OUTPUT_DIR" >&2
   exit 2
 fi
 
-cp -R "$TEMPLATE_DIR/." "$OUTPUT_DIR/"
+# Copy only distribution files. A developer checkout may contain a real
+# .env, WhatsApp state, logs and dependencies alongside the template.
+for item in .env.example .gitignore Dockerfile README.md docker-compose.yml package.json package-lock.json tsconfig.json src tests; do
+  cp -R -- "$TEMPLATE_DIR/$item" "$OUTPUT_DIR/"
+done
 
 cat <<MSG
 [OK] Gateway template created at: $OUTPUT_DIR
@@ -45,7 +50,7 @@ cat <<MSG
 Next steps:
   cd "$OUTPUT_DIR"
   cp .env.example .env
-  npm install
+  npm ci
   npm run dev
 
 Then type /init in the CLI and scan the QR.

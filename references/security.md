@@ -32,3 +32,18 @@ If you set `CODEX_SANDBOX=workspace-write` (or worse):
 - Restrict `CODEX_WORKDIR` to a single repo directory.
 - Consider a second factor (PIN/allowlist).
 - Keep the machine user account locked down.
+
+## Pairing and recovery
+
+- A pairing code is accepted only from a personal chat. Groups require
+  an explicit group entry in `OWNER_JIDS` together with `ALLOW_GROUPS=true`.
+- When no owner is configured in the environment, a missing `owner.json`
+  starts onboarding. An unreadable or damaged file stops startup. Restore
+  it from a trusted backup and check directory permissions before retrying.
+- The auth directory must support hard links. A complete owner record is
+  published before the account is authorized, without replacing an owner
+  record created by another process.
+- Avoid sharing terminal output containing a QR or pairing code. QR data
+  is discarded when the connection opens or closes.
+- `scripts/init_gateway.sh` copies the template sources and examples only.
+  Keep credentials and session state outside those source directories.

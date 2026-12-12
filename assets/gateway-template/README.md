@@ -18,7 +18,7 @@ Use a dedicated number.
 
 ```bash
 cp .env.example .env
-npm install
+npm ci
 npm run dev
 ```
 
@@ -61,3 +61,10 @@ Endpoints:
 - If the session gets logged out, you will need to re-run `/init` and scan a new QR.
 - For security, the gateway ignores all WhatsApp messages until it is paired (or `OWNER_*` env vars are set).
 - If you bind `HOST` to a non-local address, you must set `GATEWAY_ADMIN_TOKEN`.
+
+## Offline owner tests
+
+After installing dependencies, run `npm run build && npm test`. The tests
+use temporary directories and do not open a WhatsApp connection. Pairing is
+restricted to direct messages. Use a local auth directory with hard-link
+support and restore a damaged owner file from backup before restarting.

@@ -1,5 +1,5 @@
 import { jidNormalizedUser } from "@whiskeysockets/baileys";
-import { randomInt } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -7,7 +7,12 @@ function normalizeJid(jid: string): string {
   return jidNormalizedUser(jid);
 }
 
+function isPersonalJid(jid: string): boolean {
+  return /^[0-9]+@(s\.whatsapp\.net|lid)$/.test(jid);
+}
+
 function numberToJid(input: string): string | null {
+  if (!/^\+?[0-9 ().-]+$/.test(input)) return null;
   const digits = input.replace(/\D/g, "");
   if (!digits) return null;
   return normalizeJid(`${digits}@s.whatsapp.net`);
@@ -31,6 +36,7 @@ interface OwnerStateFile {
 export class OwnerStore {
   private readonly ownerJids = new Set<string>();
   private pairingCode: string;
+  private pairing = false;
   private readonly stateFilePath: string;
 
   constructor(params: { authStateDir: string; ownerNumbersFromEnv: string[]; ownerJidsFromEnv: string[] }) {
@@ -39,36 +45,43 @@ export class OwnerStore {
 
     for (const n of params.ownerNumbersFromEnv) {
       const jid = numberToJid(n);
-      if (jid) this.ownerJids.add(jid);
+      if (!jid) throw new Error("Invalid OWNER_NUMBERS entry");
+      this.ownerJids.add(jid);
     }
 
     for (const j of params.ownerJidsFromEnv) {
       const normalized = normalizeJid(j);
-      if (normalized) this.ownerJids.add(normalized);
+      if (!isPersonalJid(normalized) && !/^[0-9-]+@g\.us$/.test(normalized)) {
+        throw new Error("Invalid OWNER_JIDS entry");
+      }
+      this.ownerJids.add(normalized);
     }
   }
 
   async loadFromDisk(): Promise<void> {
     if (this.ownerJids.size > 0) return;
 
+    let raw: string;
     try {
-      const raw = await fs.readFile(this.stateFilePath, "utf8");
-      const parsed = JSON.parse(raw) as unknown;
-
-      if (
-        typeof parsed === "object" &&
-        parsed !== null &&
-        Array.isArray((parsed as OwnerStateFile).ownerJids)
-      ) {
-        for (const jid of (parsed as OwnerStateFile).ownerJids) {
-          if (typeof jid === "string" && jid.trim()) {
-            this.ownerJids.add(normalizeJid(jid));
-          }
-        }
-      }
-    } catch {
-      // No state file yet.
+      raw = await fs.readFile(this.stateFilePath, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw new Error("Cannot read owner.json. Check the auth directory permissions.");
     }
+
+    // Only a missing file permits a new pairing. A malformed file should
+    // never silently reopen onboarding to a different account.
+    let parsed: OwnerStateFile;
+    try {
+      parsed = JSON.parse(raw) as OwnerStateFile;
+    } catch {
+      throw new Error("Invalid owner.json. Restore the owner file from backup.");
+    }
+    if (!Array.isArray(parsed?.ownerJids) || !parsed.ownerJids.length ||
+        !parsed.ownerJids.every(jid => typeof jid === "string" && isPersonalJid(jid))) {
+      throw new Error("Invalid owner.json. Expected a list of personal owner JIDs.");
+    }
+    for (const jid of parsed.ownerJids) this.ownerJids.add(jid);
   }
 
   isPaired(): boolean {
@@ -92,30 +105,33 @@ export class OwnerStore {
   }
 
   async tryPair(params: { jid: string; text: string }): Promise<boolean> {
-    if (this.isPaired()) return false;
+    if (this.pairing || this.isPaired() || !isPersonalJid(params.jid)) return false;
+    if (parsePairCommand(params.text) !== this.pairingCode) return false;
 
-    const code = parsePairCommand(params.text);
-    if (!code) return false;
-
-    if (code !== this.pairingCode) return false;
-
-    this.ownerJids.add(params.jid);
-    await this.save();
-
-    // Rotate pairing code after successful pair.
-    this.pairingCode = generatePairCode();
-
-    return true;
+    this.pairing = true;
+    try {
+      await this.save(params.jid);
+      this.ownerJids.add(params.jid);
+      this.pairingCode = generatePairCode();
+      return true;
+    } finally {
+      this.pairing = false;
+    }
   }
 
-  private async save(): Promise<void> {
+  private async save(jid: string): Promise<void> {
     const dir = path.dirname(this.stateFilePath);
-    await fs.mkdir(dir, { recursive: true });
-
-    const payload: OwnerStateFile = {
-      ownerJids: this.getOwnerJids(),
-    };
-
-    await fs.writeFile(this.stateFilePath, JSON.stringify(payload, null, 2) + "\n", "utf8");
+    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+    const temporary = path.join(dir, `.owner-${randomUUID()}.tmp`);
+    const payload: OwnerStateFile = { ownerJids: [jid] };
+    try {
+      await fs.writeFile(temporary, JSON.stringify(payload, null, 2) + "\n", {
+        flag: "wx", mode: 0o600,
+      });
+      // Publish a complete file exclusively, even across competing processes.
+      await fs.link(temporary, this.stateFilePath);
+    } finally {
+      await fs.rm(temporary, { force: true });
+    }
   }
 }
